@@ -162,3 +162,10 @@ footer{border-top:1px solid var(--line);margin-top:40px}
 .sec-links{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px}
 .sec-links a{flex:none}
 .kbWrap .seg button{color:var(--madInk)}.kbWrap .seg button.on{background:var(--tur);color:#2a1215}
+.kb .hz{font-size:11px;opacity:.65;font-variant-numeric:tabular-nums}
+.readout{margin-top:12px;min-height:56px;font-size:16px;line-height:1.45}
+.readout .mute{color:rgba(255,244,239,.7)}
+.freqT td,.freqT th{white-space:nowrap}.freqT .btn,#shrutiT .btn{min-height:40px;padding:0 12px}
+td.num{font-variant-numeric:tabular-nums}
+#shrutiT tr.on td{background:color-mix(in srgb,var(--tur) 30%,transparent)}
+@media(max-width:520px){.kb .b .hz{display:none}}

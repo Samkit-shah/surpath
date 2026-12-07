@@ -17,14 +17,14 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('surpath.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('surpath.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const settings = Object.assign({midi: 49, script: 'lat', vol: 0.8, dvol: 0.5, dstr: 'P'}, store.get('settings', {}));
+const settings = Object.assign({midi: 49, script: 'lat', vol: 0.8, dvol: 0.5, dstr: 'P', tuning: 'just'}, store.get('settings', {}));
 let P = Object.assign({drills: {}, days: []}, store.get('progress', {}));
 const saveSettings = () => store.set('settings', settings);
 const saveP = () => store.set('progress', P);
 const midiF = m => 440 * Math.pow(2, (m - 69) / 12);
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 function applySettings() {
-  SND.setSa(midiF(settings.midi)); SND.setVolume(settings.vol); SND.setDroneVol(settings.dvol); SND.setDroneString(settings.dstr);
+  SND.setSa(midiF(settings.midi)); SND.setVolume(settings.vol); SND.setDroneVol(settings.dvol); SND.setDroneString(settings.dstr); SND.setTuning(settings.tuning);
 }
 applySettings();
 
@@ -182,6 +182,7 @@ views.swar = () => {
         <span class="small">White keys: shuddha. Dark keys: komal and tivra.</span>
       </div>
       <div class="kb" id="kb"></div>
+      <div class="readout" id="readout" aria-live="polite">Tap a key to see its frequency. Your Sa is <b>${hz(SND.state.sa)}</b> (${west(SND.state.sa)}).</div>
     </div>
     <div class="row" style="margin-top:16px">
       <button class="btn acc" data-seq="S R G M P D N S'">${ICON.play} Aroha (up)</button>
@@ -200,6 +201,7 @@ views.swar = () => {
       return `<tr><td style="font-size:20px">${sw(t, 'lat')} <span class="mute">${SW[t].dev}</span></td><td>${f}</td><td>${forms}</td><td><div class="row">${vs.map(v => `<button class="btn" data-note="${v}">${sw(v)} <span class="small mute">${SW[v].kind === 'achal' ? '' : SW[v].kind}</span></button>`).join('')}</div></td></tr>`;
     }).join('')}</tbody></table></div>
   </section>
+${freqHTML()}
   <section class="wrap band" style="padding-top:0">
     <div class="grid">
       <div class="card"><h3>Reading the notation</h3>
@@ -220,16 +222,73 @@ views.swar = () => {
   $$('#sapSeg button').forEach(b => { b.classList.toggle('on', +b.dataset.v === saptak); b.onclick = () => { saptak = +b.dataset.v; $$('#sapSeg button').forEach(x => x.classList.toggle('on', x === b)); drawKb(); }; });
   $$('[data-seq]').forEach(b => b.onclick = () => { $('#swLine').innerHTML = seqHTML(b.dataset.seq); playSeq(b.dataset.seq, 0.55, $('#swLine .seqline')); });
   $$('[data-note]').forEach(b => b.onclick = () => { stopAll(); curBus = SND.note(b.dataset.note, 1.1); });
+  bindFreq();
 };
+// ---------- frequency detail
+const cents = r => 1200 * Math.log2(r);
+const evalR = s => { const [a, b] = s.split('/').map(Number); return a / b; };
+const hz = f => f.toFixed(f < 100 ? 2 : 1) + ' Hz';
+const sgn = (x, d = 1) => (x > 0 ? '+' : x < 0 ? '−' : '±') + Math.abs(x).toFixed(d);
+function west(f) { const m = 69 + 12 * Math.log2(f / 440), n = Math.round(m), off = (m - n) * 100;
+  return `${NOTE_NAMES[((n % 12) + 12) % 12]}${Math.floor(n / 12) - 1}${Math.abs(off) >= 0.5 ? ' ' + sgn(off, 0) + '¢' : ''}`; }
+function showReadout(tok) {
+  const {s, o} = SND.parse(tok), f = SND.freq(tok), rJ = RATIOS[s.i], cJ = cents(rJ), cE = s.i * 100;
+  const sap = o < 0 ? 'mandra' : o > 0 ? 'taar' : 'madhya';
+  $('#readout').innerHTML = `<b style="font-size:20px">${swName(tok).replace(/^(mandra|taar) /, '')}</b> · ${sap} saptak · <b>${hz(f)}</b> <span class="mute">(${SND.state.tuning === 'equal' ? 'equal temperament' : 'just intonation'})</span><br>
+    <span class="small">Ratio to Sa <b>${RATIO_TXT[s.i]}</b> = ${cJ.toFixed(1)} cents · piano/equal temperament ${cE} cents (${sgn(cJ - cE)}¢) · nearest Western note ${west(f)}</span>`;
+}
+function freqHTML() {
+  const sa = SND.state.sa;
+  return `<section class="wrap band" style="padding-top:0" id="freq">
+    <h2>Frequencies in detail</h2>
+    <p>Every swar is a fixed <b>ratio</b> above your Sa, so its frequency is <b>Sa × ratio</b>, halved for mandra and doubled for taar. With your Sa at <b>${hz(sa)}</b> (${west(sa)}), Pa = ${hz(sa)} × 3/2 = <b>${hz(sa * 1.5)}</b>. Change Sa in settings and every number below updates.</p>
+    <div class="grid" style="margin-bottom:16px">
+      <div class="card"><h3>Why these ratios?</h3><p class="small" style="margin:0">A plucked tanpura string contains its own harmonics: the 3rd harmonic is Pa (3/2 after folding to one octave) and the 5th is Ga (5/4). Singers tune to those overtones, so Hindustani swaras sit close to these simple <b>just intonation</b> ratios rather than the evenly spaced notes of a piano or harmonium.</p></div>
+      <div class="card"><h3>Cents</h3><p class="small" style="margin:0">A <b>cent</b> is 1/100 of a piano semitone, so an octave is 1200 cents: cents = 1200 × log₂(ratio). Differences of about 5–10 cents are audible to a trained ear; shuddha Ga in just intonation is about 14 cents lower than the same note on a piano.</p></div>
+      <div class="card"><h3>Hear the difference</h3><p class="small">Choose the tuning used everywhere in the app:</p>
+        <div class="seg" id="tuneSeg"><button data-v="just">Just intonation</button><button data-v="equal">Equal temperament</button></div>
+        <p class="small mute" style="margin:8px 0 0">Use the <b>A/B</b> buttons in the table to hear both, one after the other.</p></div>
+    </div>
+    <div class="card scroll"><table class="freqT"><thead><tr><th>Swar</th><th>Ratio</th><th class="num">Cents</th><th class="num">Equal temp.</th><th class="num">Diff.</th><th class="num">Mandra</th><th class="num">Madhya</th><th class="num">Taar</th><th class="num">Madhya (equal)</th><th>Hear</th></tr></thead><tbody>
+    ${SWARS.map(s => { const r = RATIOS[s.i], c = cents(r);
+      return `<tr><td style="white-space:nowrap">${sw(s.t)} <span class="small mute">${s.kind === 'achal' ? '' : s.kind}</span></td><td>${RATIO_TXT[s.i]}</td><td class="num">${c.toFixed(1)}</td><td class="num">${s.i * 100}</td><td class="num">${sgn(c - s.i * 100)}</td>
+        <td class="num">${(sa * r / 2).toFixed(2)}</td><td class="num"><b>${(sa * r).toFixed(2)}</b></td><td class="num">${(sa * r * 2).toFixed(2)}</td><td class="num">${(sa * Math.pow(2, s.i / 12)).toFixed(2)}</td>
+        <td><div class="row" style="flex-wrap:nowrap;gap:6px"><button class="btn" data-fq="${s.i}" aria-label="Play ${swName(s.t)}">${ICON.play}</button><button class="btn" data-ab="${s.i}" title="Just, then equal temperament">A/B</button></div></td></tr>`; }).join('')}
+    <tr><td>${sw("S'")} <span class="small mute">taar Sa</span></td><td>2/1</td><td class="num">1200.0</td><td class="num">1200</td><td class="num">±0.0</td><td class="num">${sa.toFixed(2)}</td><td class="num"><b>${(sa * 2).toFixed(2)}</b></td><td class="num">${(sa * 4).toFixed(2)}</td><td class="num">${(sa * 2).toFixed(2)}</td><td></td></tr>
+    </tbody></table><p class="small mute" style="margin:8px 0 0">All frequencies in Hz. Diff. is how far the just ratio sits from the equal-tempered note, in cents.</p></div>
+  </section>
+  <section class="wrap band" style="padding-top:0" id="shrutis">
+    <h2>The 22 shrutis</h2>
+    <p>Indian theory divides the octave into <b>22 shrutis</b>, the finest pitch steps the ear can use. The 12 swaras sit on some of them; the others are the subtle "in-between" shades singers use in particular ragas, such as the very low (ati-komal) Ga of Darbari or the high Re of some Kalyan ragas. Below are the 22 positions as most modern Hindustani texts tabulate them.</p>
+    <div class="row" style="margin-bottom:12px"><button class="btn acc" id="shrutiAll">${ICON.play} Play all 22 upward</button><span class="small mute">Turn on the tanpura to hear each shade against Sa.</span></div>
+    <div class="card scroll"><table id="shrutiT"><thead><tr><th class="num">#</th><th>Position</th><th>Ratio</th><th class="num">Cents</th><th class="num">Hz (madhya)</th><th class="num">Gap</th><th>Hear</th></tr></thead><tbody>
+    ${SHRUTIS.map(([r, name, tok], i) => { const v = evalR(r), c = cents(v), prev = i ? cents(evalR(SHRUTIS[i - 1][0])) : 0;
+      return `<tr data-i="${i}"><td class="num">${i + 1}</td><td style="white-space:nowrap">${name}</td><td>${r}</td><td class="num">${c.toFixed(1)}</td><td class="num">${(sa * v).toFixed(2)}</td><td class="num">${i ? (c - prev).toFixed(1) : ''}</td><td><button class="btn" data-sh="${i}" aria-label="Play shruti ${i + 1}">${ICON.play}</button></td></tr>`; }).join('')}
+    </tbody></table>
+    <p class="small mute" style="margin:8px 0 0">The steps are not equal: they come in three sizes of about 22, 70 and 90 cents. Treat this as a reference, not a rule. Older treatises (Bharata, Sarangadeva) count shrutis as intervals and place the swaras on the 4th, 7th, 9th, 13th, 17th, 20th and 22nd shruti; performers do not use exactly 22 fixed pitches, and studies show the same swar is sung at slightly different pitches by different artists and ragas.</p></div>
+  </section>`;
+}
+function bindFreq() {
+  const sa = () => SND.state.sa;
+  $$('#tuneSeg button').forEach(b => { b.classList.toggle('on', b.dataset.v === settings.tuning); b.onclick = () => { settings.tuning = b.dataset.v; saveSettings(); applySettings(); $$('#tuneSeg button').forEach(x => x.classList.toggle('on', x === b)); drawKb(); toast(b.dataset.v === 'just' ? 'Just intonation on' : 'Equal temperament on'); }; });
+  $$('[data-fq]').forEach(b => b.onclick = () => { stopAll(); curBus = SND.note(SWARS[+b.dataset.fq].t, 1.1); showReadout(SWARS[+b.dataset.fq].t); });
+  $$('[data-ab]').forEach(b => b.onclick = () => { stopAll(); const i = +b.dataset.ab, t = SND.now(); SND.tone(sa() * RATIOS[i], 1.0, t + 0.02); SND.tone(sa() * Math.pow(2, i / 12), 1.0, t + 1.35); toast('A: just intonation, then B: equal temperament'); });
+  const rows = $$('#shrutiT tbody tr');
+  const lightRow = i => rows.forEach((r, k) => r.classList.toggle('on', k === i));
+  $$('[data-sh]').forEach(b => b.onclick = () => { stopAll(); const i = +b.dataset.sh; curBus = SND.tone(sa() * evalR(SHRUTIS[i][0]), 1.1); lightRow(i); seqTimers.push(setTimeout(() => lightRow(-1), 1200)); });
+  $('#shrutiAll').onclick = () => { stopAll(); const t0 = SND.now() + 0.05, st = 0.6;
+    SHRUTIS.forEach(([r], i) => { SND.tone(sa() * evalR(r), st * 0.95, t0 + i * st); seqTimers.push(setTimeout(() => lightRow(i), (i * st + 0.05) * 1000)); });
+    seqTimers.push(setTimeout(() => lightRow(-1), (SHRUTIS.length * st + 0.3) * 1000)); };
+}
 function drawKb() {
   const oct = t => saptak < 0 ? '.' + t : saptak > 0 ? t + "'" : t;
   const whites = ['S', 'R', 'G', 'M', 'P', 'D', 'N'].map(oct).concat([saptak < 0 ? 'S' : saptak > 0 ? "S''" : "S'"]);
   const blacks = [['r', 1], ['g', 2], ['m', 4], ['d', 5], ['n', 6]];
   const kb = $('#kb');
-  kb.innerHTML = whites.map((t, i) => `<button class="w" data-k="${t}" aria-label="${swName(t)}">${sw(t)}<span class="dev">${SND.parse(t).s.dev}</span></button>`).join('') +
-    blacks.map(([t, pos]) => { const tok = oct(t); return `<button class="b" data-k="${tok}" style="left:${(pos / 8 * 100).toFixed(2)}%" aria-label="${swName(tok)}">${sw(tok)}</button>`; }).join('');
+  kb.innerHTML = whites.map((t, i) => `<button class="w" data-k="${t}" aria-label="${swName(t)}">${sw(t)}<span class="dev">${SND.parse(t).s.dev}</span><span class="hz">${SND.freq(t).toFixed(1)}</span></button>`).join('') +
+    blacks.map(([t, pos]) => { const tok = oct(t); return `<button class="b" data-k="${tok}" style="left:${(pos / 8 * 100).toFixed(2)}%" aria-label="${swName(tok)}">${sw(tok)}<span class="hz">${SND.freq(tok).toFixed(0)}</span></button>`; }).join('');
   $$('button', kb).forEach(k => {
-    k.addEventListener('pointerdown', e => { e.preventDefault(); stopAll(); curBus = SND.note(k.dataset.k, 1.0); k.classList.add('on'); setTimeout(() => k.classList.remove('on'), 350); });
+    k.addEventListener('pointerdown', e => { e.preventDefault(); stopAll(); curBus = SND.note(k.dataset.k, 1.0); showReadout(k.dataset.k); k.classList.add('on'); setTimeout(() => k.classList.remove('on'), 350); });
     k.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); k.dispatchEvent(new Event('pointerdown')); } });
   });
 }
@@ -584,7 +643,7 @@ function syncSet() {
 $('#setBtn').onclick = () => { syncSet(); dlg.classList.add('open'); $('#setClose').focus(); };
 $('#setClose').onclick = () => dlg.classList.remove('open');
 dlg.onclick = e => { if (e.target === dlg) dlg.classList.remove('open'); };
-$('#saSel').onchange = e => { settings.midi = +e.target.value; saveSettings(); applySettings(); if (SND.droneIsOn()) { SND.droneOff(); setTimeout(SND.droneOn, 250); } };
+$('#saSel').onchange = e => { settings.midi = +e.target.value; saveSettings(); applySettings(); if (SND.droneIsOn()) { SND.droneOff(); setTimeout(SND.droneOn, 250); } if (!Q) { const y = scrollY; route(); scrollTo(0, y); } };
 $('#saTest').onclick = () => { stopAll(); curBus = SND.note('S', 1.2); };
 $('#volR').oninput = e => { settings.vol = +e.target.value; SND.setVolume(settings.vol); saveSettings(); };
 $('#dvolR').oninput = e => { settings.dvol = +e.target.value; SND.setDroneVol(settings.dvol); saveSettings(); };

@@ -123,3 +123,17 @@ const GLOSSARY_TAAL = [
   ['Bol', 'A spoken syllable that names a tabla stroke (Dha, Dhin, Na, Tin…).'],
   ['Laya', 'Tempo. Vilambit is slow, madhya medium, drut fast.']
 ];
+
+// Ratio labels for the 12 swaras (just intonation, 5-limit)
+const RATIO_TXT = ['1/1', '16/15', '9/8', '6/5', '5/4', '4/3', '45/32', '3/2', '8/5', '5/3', '9/5', '15/8'];
+
+// The 22 shrutis as most modern Hindustani texts tabulate them (5-limit / Pythagorean ratios).
+// Older treatises (Bharata, Sarangadeva) count shrutis as intervals and place the swaras differently,
+// and performers do not literally use 22 fixed pitches; this table is a reference, not a rule.
+const SHRUTIS = [
+  ['1/1', 'Sa', 'S'], ['256/243', 'ati-komal Re', 'r'], ['16/15', 'komal Re', 'r'], ['10/9', 'shuddha Re (low)', 'R'], ['9/8', 'shuddha Re', 'R'],
+  ['32/27', 'ati-komal Ga', 'g'], ['6/5', 'komal Ga', 'g'], ['5/4', 'shuddha Ga', 'G'], ['81/64', 'tivra Ga (high)', 'G'],
+  ['4/3', 'shuddha Ma', 'M'], ['27/20', 'ekashruti Ma (high)', 'M'], ['45/32', 'tivra Ma', 'm'], ['729/512', 'tivratar Ma', 'm'],
+  ['3/2', 'Pa', 'P'], ['128/81', 'ati-komal Dha', 'd'], ['8/5', 'komal Dha', 'd'], ['5/3', 'shuddha Dha', 'D'], ['27/16', 'tivra Dha (high)', 'D'],
+  ['16/9', 'ati-komal Ni', 'n'], ['9/5', 'komal Ni', 'n'], ['15/8', 'shuddha Ni', 'N'], ['243/128', 'tivra Ni (high)', 'N']
+];

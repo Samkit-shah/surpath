@@ -4,7 +4,8 @@ A free, open, no-login web app for learning the basics of Hindustani (North Indi
 
 - **Learn**: swar (12 swaras, Sa as home, komal/tivra, mandra/madhya/taar saptak, Bhatkhande notation), the 10 thaats, 6 introductory ragas (aroha, avaroha, key phrase, vadi/samvadi, time), 6 taals (Teentaal, Keherwa, Dadra, Rupak, Jhaptaal, Ektaal) with a live taal chakra, theka, clap-and-wave mode and tempo control, and tabla bols.
 - **Practise**: 9 ear-training drills with adaptive levels (9 of the last 10 right unlocks the next level), compare-after-answer, keyboard shortcuts and per-item results: name the swar, which saptak, shuddha or komal, name the thaat, recognise the raga, name the taal, tap the sam, name the tabla bol, taal facts.
-- **Audio**: everything is synthesized with the Web Audio API: tanpura drone (Pa/Ma/Ni + Sa), harmonium-like swar voice in just intonation from your chosen Sa, and tabla strokes (dayan tuned to Sa, bayan with pitch bend).
+- **Audio**: everything is synthesized live with the Web Audio API: tanpura with a sweeping jawari formant, string beating and stereo spread; a three-reed harmonium voice with bellows breath and tremor; modal tabla synthesis (harmonic dayan tuned to Sa, pitch-bending bayan) with humanized timing; generated room reverb, compressor and limiter.
+- **Frequencies**: live Hz, ratio, cents and nearest Western note for every key; a full table of the 12 swaras in three saptaks (just intonation vs equal temperament, with A/B playback); and the 22 shrutis, each playable.
 - **Privacy**: settings and progress live in `localStorage` only. No accounts, no analytics, no network calls besides Google Fonts.
 
 ## Run
