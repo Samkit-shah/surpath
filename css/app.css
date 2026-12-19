@@ -40,6 +40,11 @@ nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding
 nav.tabs a.on{color:var(--mad)}
 :root[data-theme=dark] nav.tabs a.on{color:var(--tur)}
 nav.tabs svg{width:24px;height:24px}
+header .eng{display:inline-flex;background:rgba(255,255,255,.14);border-radius:99px;padding:3px;gap:2px}
+header .eng button{border:0;background:none;color:var(--madInk);min-height:38px;padding:0 12px;border-radius:99px;font-size:15px}
+header .eng button.on{background:var(--tur);color:#2a1215}
+header .eng button.busy{opacity:.6}
+@media(max-width:860px){header .eng button{padding:0 10px;font-size:14px}header.top .wrap{gap:8px}}
 @media(max-width:860px){nav.main{display:none}nav.tabs{display:grid}.pill .lbl{display:none}.pill#droneBtn{padding:0 12px}}
 @media(min-width:861px){body{padding-bottom:0}}
 

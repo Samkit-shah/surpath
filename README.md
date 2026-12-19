@@ -29,3 +29,16 @@ Any static host works (GitHub Pages, Netlify, Cloudflare Pages).
 ## Sources and conventions
 
 Thaats follow V. N. Bhatkhande's system. Thekas follow the forms most commonly taught (cross-checked against the NIOS Hindustani Music course and published theka references). Where traditions differ, the app notes it: Teentaal's khali vibhag is also written "Na Tin Tin Ta"; Rupak's sam falls on khali; vadi/samvadi follow Bhatkhande.
+
+## Synth or Real sound
+
+The switch at the top (also in Settings) picks how the tanpura and tabla sound:
+
+- **Synth** (default): generated live by your device with the Web Audio API. Tiny, works offline.
+- **Real**: recordings of a real tanpura and tabla, streamed once (about 3.7 MB) from Freesound's CDN and re-pitched to your Sa. If they can't load (offline), the app falls back to Synth. There is no recording tuned to Ni, so a Ni tanpura stays synth.
+
+Recordings used (thanks to the authors):
+
+- Tanpura, Pa tuning: ["Tanpura 10" by sankalp](https://freesound.org/people/sankalp/sounds/153262/), CC0
+- Tanpura, Ma tuning: ["Acoustic Tanpura 7" by sankalp](https://freesound.org/people/sankalp/sounds/153267/), CC BY 4.0
+- Tabla bols Dha, Dhin, Ge, Ke, Na, Ta, Te, Tin, Tu: [the "Tabla" pack by msarkar](https://freesound.org/people/msarkar/packs/3571/), Sampling+
