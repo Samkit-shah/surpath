@@ -17,7 +17,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('surpath.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('surpath.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const settings = Object.assign({midi: 49, script: 'lat', vol: 0.8, dvol: 0.5, dstr: 'P', tuning: 'just', cents: 0}, store.get('settings', {}));
+const settings = Object.assign({midi: 49, script: 'lat', vol: 0.8, dvol: 0.5, dstr: 'P', tuning: 'just', engine: 'synth', cents: 0}, store.get('settings', {}));
 let P = Object.assign({drills: {}, days: []}, store.get('progress', {}));
 const saveSettings = () => store.set('settings', settings);
 const saveP = () => store.set('progress', P);
@@ -637,12 +637,35 @@ function droneLabel() {
 }
 droneBtn.onclick = toggleDrone;
 
+// ---------- instrument sound: Synth (generated) or Real (recorded)
+function syncEng(busy) {
+  $$('#engSeg button, #engSeg2 button').forEach(b => { b.classList.toggle('on', b.dataset.v === settings.engine); b.classList.toggle('busy', !!busy && b.dataset.v === 'real'); b.setAttribute('aria-pressed', b.dataset.v === settings.engine); });
+}
+function setEngine(v, quiet) {
+  settings.engine = v; saveSettings(); syncEng(v === 'real' && !SND.realReady());
+  if (v === 'synth') { SND.setEngine('synth'); if (!quiet) toast('Synth sound: generated on your device'); return; }
+  if (!quiet && !SND.realReady()) toast('Loading real tanpura and tabla…');
+  SND.loadReal().then(() => {
+    if (settings.engine !== 'real') return;
+    SND.setEngine('real'); syncEng();
+    if (!quiet) toast(settings.dstr === 'N' ? 'Real tabla on. The Ni tanpura stays synth (no recording tuned to Ni).' : 'Real tanpura and tabla on');
+  }).catch(() => {
+    settings.engine = 'synth'; saveSettings(); SND.setEngine('synth'); syncEng();
+    toast('Could not load the recordings (are you offline?). Using synth sound.');
+  });
+}
+$$('#engSeg button, #engSeg2 button').forEach(b => b.onclick = () => { if (b.dataset.v !== settings.engine || !SND.realReady()) setEngine(b.dataset.v); });
+syncEng();
+// recordings can only be decoded once audio is allowed, so a saved "Real" choice loads on the first tap
+if (settings.engine === 'real') addEventListener('pointerdown', () => setEngine('real', true), {once: true, capture: true});
+
 const dlg = $('#settings');
 $('#saSel').innerHTML = Array.from({length: 13}, (_, i) => 45 + i).map(m => `<option value="${m}">${NOTE_NAMES[m % 12]}${Math.floor(m / 12) - 1} (${midiF(m).toFixed(1)} Hz)${m === 48 || m === 49 ? ', common for men' : m === 56 || m === 57 ? ', common for women' : ''}</option>`).join('');
 function syncSet() {
   $('#saSel').value = settings.midi; $('#volR').value = settings.vol; $('#dvolR').value = settings.dvol;
   $$('#droneStr button').forEach(b => b.classList.toggle('on', b.dataset.v === settings.dstr));
   $$('#scriptSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === settings.script));
+  syncEng();
   syncHz();
 }
 function syncHz() {

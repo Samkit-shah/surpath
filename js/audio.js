@@ -7,7 +7,7 @@
 
 const SND = (() => {
   let ctx = null, master = null, dry = null, verbIn = null, droneBus = null;
-  const state = {sa: 138.59, volume: 0.8, droneVol: 0.5, droneString: 'P', tuning: 'just'};
+  const state = {sa: 138.59, volume: 0.8, droneVol: 0.5, droneString: 'P', tuning: 'just', engine: 'synth'};
   let tanWave = null, reedWave = null, reedWave16 = null;
 
   function makeIR(sec, decay) {
@@ -117,6 +117,95 @@ const SND = (() => {
   // play an arbitrary frequency (used by the shruti and tuning comparisons)
   function tone(f, dur = 1, at) { ensure(); const b = bus(); note(f, (at || now()) + 0.03, dur, b); return b; }
 
+
+  // ---- recorded instruments ("Real" sound). Streamed from Freesound's CDN the first time they are
+  // needed, then kept in memory. Tanpura: sankalp (CC0 / CC BY 4.0); tabla: msarkar (Sampling+). See README.
+  const CDN = 'https://cdn.freesound.org/previews/';
+  const REC = {
+    tanP: {id: '153/153262_1859932', sa: 138.6, loop: [14, 126]}, // tuned Pa Sa Sa sa, Sa measured at 138.6 Hz
+    tanM: {id: '153/153267_1859932', sa: 138.6, loop: [0.4, 9.6]}, // tuned Ma Sa Sa sa
+    dha: {id: '56/56144_693224'}, dhin: {id: '56/56145_693224'}, ge: {id: '56/56146_693224'}, ke: {id: '56/56147_693224'},
+    na: {id: '56/56148_693224'}, ta: {id: '56/56150_693224'}, te: {id: '56/56151_693224'}, tin: {id: '56/56152_693224'}, tu: {id: '56/56153_693224'}
+  };
+  const DAYAN_REC = 285; // the recorded dayan's open "Tu" pitch, Hz
+  const bufs = {}; let realLoad = null;
+  function decode(ab) { return new Promise((res, rej) => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.catch) p.catch(rej); }); }
+  function normalise(b, key) {
+    // tabla strokes to a common peak, tanpura loops to a common loudness, so Real and Synth sit at similar levels
+    const chans = Array.from({length: b.numberOfChannels}, (_, c) => b.getChannelData(c));
+    let g;
+    if (key.startsWith('tan')) { const d = chans[0], sr = b.sampleRate, a = Math.floor(REC[key].loop[0] * sr), e = Math.min(d.length, Math.floor(REC[key].loop[1] * sr)); let s = 0; for (let i = a; i < e; i++) s += d[i] * d[i]; g = 0.085 / Math.sqrt(s / Math.max(1, e - a)); }
+    else { let pk = 0; chans.forEach(d => { for (let i = 0; i < d.length; i++) pk = Math.max(pk, Math.abs(d[i])); }); g = 0.8 / (pk || 1); }
+    chans.forEach(d => { for (let i = 0; i < d.length; i++) d[i] *= g; });
+    return b;
+  }
+  function loadReal(onProgress) {
+    if (!ensure()) return Promise.reject(new Error('no audio'));
+    if (!realLoad) {
+      const keys = Object.keys(REC); let done = 0;
+      realLoad = Promise.all(keys.map(k => bufs[k] ? Promise.resolve() :
+        fetch(CDN + REC[k].id + '-hq.mp3').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+          .then(decode).then(b => { bufs[k] = normalise(b, k); if (onProgress) onProgress(++done / keys.length); })))
+        .catch(e => { realLoad = null; throw e; });
+    }
+    return realLoad;
+  }
+  const realReady = () => Object.keys(REC).every(k => bufs[k]);
+  const useReal = () => state.engine === 'real' && realReady();
+
+  // recorded drone: overlapping, cross-faded passes over a steady part of the recording, re-pitched to your Sa
+  let recTimer = null, recNext = 0, recVoices = [], recKey = null;
+  const recRate = () => state.sa / REC[recKey].sa;
+  function recTick() {
+    const XF = 1.6, [a, b] = REC[recKey].loop;
+    while (recNext < ctx.currentTime + 1) {
+      const r = recRate(), len = (b - a) / r, t = recNext;
+      const src = ctx.createBufferSource(); src.buffer = bufs[recKey]; src.playbackRate.value = r;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + XF);
+      g.gain.setValueAtTime(1, t + len - XF); g.gain.linearRampToValueAtTime(0, t + len);
+      src.connect(g); g.connect(droneBus); src.start(t, a); src.stop(t + len + 0.05);
+      const v = {src, g}; recVoices.push(v); src.onended = () => { recVoices = recVoices.filter(x => x !== v); };
+      recNext = t + len - XF;
+    }
+  }
+  function recOn() {
+    recKey = state.droneString === 'M' ? 'tanM' : 'tanP';
+    recNext = ctx.currentTime + 0.05; recTick(); recTimer = setInterval(recTick, 400);
+  }
+  function recOff() {
+    clearInterval(recTimer); recTimer = null; const t = ctx.currentTime;
+    recVoices.forEach(v => { try { v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, 0.25); v.src.stop(t + 1.5); } catch (e) {} });
+    recVoices = [];
+  }
+  function recRetune() { if (!recTimer) return; const r = recRate(), t = ctx.currentTime; recVoices.forEach(v => v.src.playbackRate.setTargetAtTime(r, t, 0.08)); }
+
+  // recorded tabla: one sample per bol; the dayan follows your Sa (within a real tabla's range)
+  const RBOL = {dha: 'dha', dhin: 'dhin', dhi: 'dhin', na: 'na', ta: 'ta', tin: 'tin', ti: 'tin', tu: 'tu', tun: 'tu',
+    ge: 'ge', ghe: 'ge', ka: 'ke', ke: 'ke', kat: 'ke', ki: 'ke', te: 'te', ra: 'te'};
+  const RSIDE = {ge: 'L', ke: 'L', dha: 'LR', dhin: 'LR'};
+  function rsubdiv(bol) {
+    const b = bol.toLowerCase();
+    if (b === 'tirakita') return ['te', 'te', 'ke', 'te'];
+    if (b === 'dhage') return ['dha', 'ge'];
+    return [RBOL[b] || 'na'];
+  }
+  const ringing = {L: null, R: null};
+  function rstrike(k, t, out, v) {
+    const side = RSIDE[k] || 'R';
+    // a new stroke damps the ring of the previous one on the same drum, as the hand does
+    for (const s of side) { const o = ringing[s]; if (o && o.end > t) { try { o.g.gain.setTargetAtTime(0, t, 0.03); } catch (e) {} } }
+    const src = ctx.createBufferSource(); src.buffer = bufs[k];
+    if (side !== 'L') src.playbackRate.value = Math.min(1.6, Math.max(0.75, state.sa * 2 / DAYAN_REC));
+    const g = ctx.createGain(); g.gain.value = v;
+    src.connect(g); g.connect(pan(out, side === 'L' ? -0.18 : side === 'R' ? 0.18 : 0));
+    t += (Math.random() - 0.5) * 0.004; src.start(t);
+    const o = {g, end: t + src.buffer.duration}; for (const s of side) ringing[s] = o;
+  }
+  function rmatra(name, t, dur, out, v) {
+    const subs = rsubdiv(name), d = dur / subs.length;
+    subs.forEach((k, i) => rstrike(k, t + i * d, out, v * (i ? .82 : 1) * (0.94 + Math.random() * 0.1)));
+  }
+
   // ---- tanpura
   let droneTimer = null, droneNext = 0, droneIdx = 0;
   function pluck(f, t, p) {
@@ -158,11 +247,12 @@ const SND = (() => {
     ensure(); if (!ctx || droneTimer) return;
     droneBus.gain.cancelScheduledValues(ctx.currentTime);
     droneBus.gain.setTargetAtTime(state.droneVol, ctx.currentTime, 0.05);
+    if (useReal() && state.droneString !== 'N') { droneTimer = 'rec'; recOn(); return; } // no recording tuned to Ni: Ni stays synthesised
     droneNext = ctx.currentTime + 0.05; droneIdx = 0;
     droneTick(); droneTimer = setInterval(droneTick, 100);
   }
   function droneOff() {
-    if (!droneTimer) return; clearInterval(droneTimer); droneTimer = null;
+    if (!droneTimer) return; if (droneTimer === 'rec') recOff(); else clearInterval(droneTimer); droneTimer = null;
     droneBus.gain.setTargetAtTime(0, ctx.currentTime, 0.25);
   }
   const droneIsOn = () => !!droneTimer;
@@ -240,6 +330,7 @@ const SND = (() => {
     STROKES[k](t + (Math.random() - 0.5) * 0.006, p, v * (0.94 + Math.random() * 0.12)); // human touch
   }
   function matra(name, t, dur, out, v = 1) {
+    if (useReal()) return rmatra(name, t, dur, out, v);
     const subs = subdiv(name), d = dur / subs.length;
     subs.forEach((s, i) => s.forEach(k => strike(k, t + i * d, out, v * (i ? .82 : 1))));
   }
@@ -282,7 +373,10 @@ const SND = (() => {
     seq, droneOn, droneOff, droneIsOn, bol, TaalPlayer,
     setVolume(v) { state.volume = v; if (master) master.gain.value = v; },
     setDroneVol(v) { state.droneVol = v; if (droneBus && droneTimer) droneBus.gain.setTargetAtTime(v, ctx.currentTime, .05); },
-    setSa(f) { state.sa = f; }, setDroneString(s) { state.droneString = s; }, setTuning(t) { state.tuning = t; }};
+    setSa(f) { state.sa = f; recRetune(); }, setDroneString(s) { const ch = s !== state.droneString; state.droneString = s; if (ch && droneTimer && state.engine === 'real') { droneOff(); droneOn(); } }, setTuning(t) { state.tuning = t; },
+    loadReal, realReady, droneIsRecorded: () => droneTimer === 'rec',
+    // 'synth' or 'real'. Real needs its recordings: call loadReal() first (setEngine falls back to synth until loaded).
+    setEngine(e) { const was = droneTimer; state.engine = e; if (was) { droneOff(); droneOn(); } }};
 })();
 
 // Expand a taal into per-matra info
