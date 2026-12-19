@@ -17,14 +17,15 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('surpath.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('surpath.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const settings = Object.assign({midi: 49, script: 'lat', vol: 0.8, dvol: 0.5, dstr: 'P', tuning: 'just'}, store.get('settings', {}));
+const settings = Object.assign({midi: 49, script: 'lat', vol: 0.8, dvol: 0.5, dstr: 'P', tuning: 'just', cents: 0}, store.get('settings', {}));
 let P = Object.assign({drills: {}, days: []}, store.get('progress', {}));
 const saveSettings = () => store.set('settings', settings);
 const saveP = () => store.set('progress', P);
 const midiF = m => 440 * Math.pow(2, (m - 69) / 12);
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const saFreq = () => midiF(settings.midi) * Math.pow(2, (settings.cents || 0) / 1200);
 function applySettings() {
-  SND.setSa(midiF(settings.midi)); SND.setVolume(settings.vol); SND.setDroneVol(settings.dvol); SND.setDroneString(settings.dstr); SND.setTuning(settings.tuning);
+  SND.setSa(saFreq()); SND.setVolume(settings.vol); SND.setDroneVol(settings.dvol); SND.setDroneString(settings.dstr); SND.setTuning(settings.tuning);
 }
 applySettings();
 
@@ -629,7 +630,10 @@ const droneBtn = $('#droneBtn');
 function toggleDrone() {
   if (SND.droneIsOn()) SND.droneOff(); else SND.droneOn();
   const on = SND.droneIsOn(); droneBtn.classList.toggle('on', on); droneBtn.setAttribute('aria-pressed', on);
-  $('.lbl', droneBtn).textContent = on ? 'Tanpura on' : 'Tanpura';
+  droneLabel();
+}
+function droneLabel() {
+  $('.lbl', droneBtn).textContent = SND.droneIsOn() ? `Tanpura · ${SND.state.sa.toFixed(1)} Hz` : 'Tanpura';
 }
 droneBtn.onclick = toggleDrone;
 
@@ -639,11 +643,35 @@ function syncSet() {
   $('#saSel').value = settings.midi; $('#volR').value = settings.vol; $('#dvolR').value = settings.dvol;
   $$('#droneStr button').forEach(b => b.classList.toggle('on', b.dataset.v === settings.dstr));
   $$('#scriptSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === settings.script));
+  syncHz();
+}
+function syncHz() {
+  const f = saFreq(), c = settings.cents || 0, nn = NOTE_NAMES[settings.midi % 12] + (Math.floor(settings.midi / 12) - 1);
+  if (document.activeElement !== $('#saHz')) $('#saHz').value = f.toFixed(2);
+  $('#centsR').value = Math.max(-50, Math.min(50, c));
+  $('#saHzInfo').textContent = c ? `${nn} ${c > 0 ? '+' : '−'}${Math.abs(c).toFixed(1)} cents (plain ${nn} is ${midiF(settings.midi).toFixed(2)} Hz)` : `Exactly ${nn}, tuned to A = 440 Hz`;
+  droneLabel();
+}
+// Retune Sa to any frequency. The tanpura keeps playing: its next plucks use the new Sa.
+let rerouteT = null;
+const rerender = () => { clearTimeout(rerouteT); rerouteT = setTimeout(() => { if (!Q) { const y = scrollY; route(); scrollTo(0, y); } }, 300); };
+function setSaHz(f) {
+  if (!isFinite(f)) return syncHz();
+  f = Math.max(100, Math.min(240, f));
+  const m = 69 + 12 * Math.log2(f / 440), n = Math.max(45, Math.min(57, Math.round(m)));
+  settings.midi = n; settings.cents = Math.round((m - n) * 1000) / 10;
+  saveSettings(); applySettings(); $('#saSel').value = n; syncHz(); rerender();
 }
 $('#setBtn').onclick = () => { syncSet(); dlg.classList.add('open'); $('#setClose').focus(); };
 $('#setClose').onclick = () => dlg.classList.remove('open');
 dlg.onclick = e => { if (e.target === dlg) dlg.classList.remove('open'); };
-$('#saSel').onchange = e => { settings.midi = +e.target.value; saveSettings(); applySettings(); if (SND.droneIsOn()) { SND.droneOff(); setTimeout(SND.droneOn, 250); } if (!Q) { const y = scrollY; route(); scrollTo(0, y); } };
+$('#saSel').onchange = e => { settings.midi = +e.target.value; settings.cents = 0; saveSettings(); applySettings(); syncHz(); if (SND.droneIsOn()) { SND.droneOff(); setTimeout(SND.droneOn, 250); } if (!Q) { const y = scrollY; route(); scrollTo(0, y); } };
+$$('.tune [data-hz]').forEach(b => b.onclick = () => setSaHz(Math.round((saFreq() + +b.dataset.hz) * 10) / 10));
+$('#saHz').onchange = e => setSaHz(parseFloat(e.target.value));
+$('#saHz').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+$('#saHz').onblur = syncHz;
+$('#centsR').oninput = e => setSaHz(midiF(settings.midi) * Math.pow(2, +e.target.value / 1200));
+$('#saReset').onclick = () => { settings.cents = 0; saveSettings(); applySettings(); syncHz(); rerender(); };
 $('#saTest').onclick = () => { stopAll(); curBus = SND.note('S', 1.2); };
 $('#volR').oninput = e => { settings.vol = +e.target.value; SND.setVolume(settings.vol); saveSettings(); };
 $('#dvolR').oninput = e => { settings.dvol = +e.target.value; SND.setDroneVol(settings.dvol); saveSettings(); };

@@ -46,6 +46,14 @@
     <p class="mute small">Saved on this device only. No account, nothing sent anywhere.</p>
     <p><label for="saSel"><b>Your Sa (tonic)</b></label><br><span class="small mute">Pick a Sa that is comfortable to sing. Men often use C or C#, women G# or A.</span></p>
     <div class="row"><select id="saSel"></select><button class="btn" id="saTest">Hear Sa</button></div>
+    <p style="margin-top:16px"><label for="saHz"><b>Fine-tune Sa (Hz)</b></label><br><span class="small mute">Match a harmonium, a recording or your own voice. The tanpura and every note follow, live.</span></p>
+    <div class="row tune">
+      <button class="btn" data-hz="-1" aria-label="Down 1 Hz">&minus;1</button><button class="btn" data-hz="-0.1" aria-label="Down 0.1 Hz">&minus;0.1</button>
+      <input type="number" id="saHz" inputmode="decimal" step="0.1" min="100" max="240" aria-describedby="saHzInfo">
+      <button class="btn" data-hz="0.1" aria-label="Up 0.1 Hz">+0.1</button><button class="btn" data-hz="1" aria-label="Up 1 Hz">+1</button>
+    </div>
+    <div class="range"><span class="small" style="width:5em">Cents</span><input type="range" id="centsR" min="-50" max="50" step="1" aria-label="Fine-tune in cents"></div>
+    <div class="row"><span class="small mute" id="saHzInfo"></span><button class="btn" id="saReset">Reset</button></div>
     <p style="margin-top:16px"><b>Tanpura first string</b><br><span class="small mute">Pa suits most ragas; use Ma for ragas without Pa, Ni for some others.</span></p>
     <div class="seg" id="droneStr"><button data-v="P">Pa</button><button data-v="M">Ma</button><button data-v="N">Ni</button></div>
     <p style="margin-top:16px"><b>Notation</b></p>
